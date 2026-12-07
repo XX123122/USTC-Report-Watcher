@@ -41,3 +41,7 @@
 实际 `code` 值与类型写入已观察到的本机 source 配置。API 读取只允许原始学校 HTTPS 域名，关闭自动重定向；Cookie 由 Playwright 按自身域名作用域附加，不打印或导出。
 
 本机 source 由 `login` / `discover` 自动生成在 `.auth/source.json`；这里不提供虚构的备用 API。通用页面抓取适配器需实际确认页面/详情选择器后才能启用。当前真实接入使用 API。
+
+## 认证跳转复核 · 2026-12-07
+
+未登录访问学校 HTTPS 入口，实测依次跳转至 `passport.ustc.edu.cn/login`、`id.ustc.edu.cn/cas/login`。自动续接的域名限制已补入实际观察到的 `passport.ustc.edu.cn`，仍只允许这三个明确域名的 HTTPS 请求。页面生成的回调 service 使用 HTTP，已在登录后观察到重定向循环；新建全新 Cookie 会话只能证明认证页可打开，不能证明报告系统登录成功。支持接入日常 Edge 以复用其真实会话，报告访问成功仍需单独验证。

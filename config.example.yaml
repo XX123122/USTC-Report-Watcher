@@ -1,9 +1,13 @@
 app:
   timezone: Asia/Shanghai
+browser:
+  login_mode: isolated
+  cdp_endpoint: auto
 schedule:
   interval_hours: 6
 fetch:
   mode: auto
+  auto_recover_session: true
   min_interval_seconds: 2
   max_pages: 30
   request_timeout_seconds: 20

@@ -3,9 +3,10 @@ import json
 import time
 from urllib.parse import urljoin
 from pathlib import Path
-from .auth import AuthExpired, StructureError, school_url, require_session
+from .auth import AuthExpired, StructureError, school_url, require_session, api_session_state, recover_session
 from .parser import at_path, parse_report
-from .security import load_secret
+from .security import load_secret, save_secret
+from .locking import run_lock
 from .models import digest, normalize, safe_url
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -249,26 +250,51 @@ def re_truncated(value):
     return "…" in value or "..." in value
 
 
-def fetch(config):
-    from playwright.sync_api import sync_playwright
-    state = require_session(config.path("auth_state"))
-    source = read_source(config)
-    with sync_playwright() as p:
-        request = p.request.new_context(storage_state=state)
+def fetch_attempt(config, source, playwright, state):
+    if config['fetch']['mode'] != 'playwright' and source.get('api'):
+        request = playwright.request.new_context(storage_state=state)
         try:
-            if config["fetch"]["mode"] != "playwright" and source.get("api"):
-                try:
-                    return ApiFetcher(config, source, request).fetch()
-                except StructureError:
-                    if config["fetch"]["mode"] != "auto" or not source.get("playwright"):
-                        raise
-            if config["fetch"]["mode"] == "api":
-                raise StructureError("没有经过核实的 API 配置。")
-            browser = p.chromium.launch(channel="msedge", headless=True)
             try:
-                context = browser.new_context(storage_state=state)
-                return BrowserFetcher(config, source, context).fetch()
-            finally:
-                browser.close()
+                batch = ApiFetcher(config, source, request).fetch()
+                return batch, api_session_state(state, request.storage_state())
+            except StructureError:
+                if config['fetch']['mode'] != 'auto' or not source.get('playwright'):
+                    raise
         finally:
             request.dispose()
+    if config['fetch']['mode'] == 'api':
+        raise StructureError('没有经过核实的 API 配置。')
+    browser = playwright.chromium.launch(channel='msedge', headless=True)
+    try:
+        context = browser.new_context(storage_state=state)
+        batch = BrowserFetcher(config, source, context).fetch()
+        return batch, context.storage_state(indexed_db=True)
+    finally:
+        browser.close()
+
+
+def fetch_with_session(config, source, playwright, state, persist=True):
+    recovered = False
+    try:
+        batch, updated = fetch_attempt(config, source, playwright, state)
+    except AuthExpired:
+        if not config['fetch']['auto_recover_session']:
+            raise
+        candidate = recover_session(playwright, config, state)
+        # Only one retry, from page one: never combine old and new sessions' batches.
+        batch, updated = fetch_attempt(config, source, playwright, candidate)
+        recovered = True
+    if persist:
+        save_secret(config.path('auth_state'), updated)
+    batch.health['session_recovered'] = recovered
+    return batch
+
+
+def fetch(config, persist=True):
+    from playwright.sync_api import sync_playwright
+    # Serialize manual login and background renewal, so an older snapshot cannot overwrite a new login.
+    with run_lock(config.path('auth_state').with_suffix('.lock')):
+        state = require_session(config.path('auth_state'))
+        source = read_source(config)
+        with sync_playwright() as p:
+            return fetch_with_session(config, source, p, state, persist)

@@ -27,7 +27,12 @@ def run_once(config, dry_run=False, fixture=None):
     timezone = ZoneInfo(config["app"]["timezone"])
     started_at = datetime.now(timezone)
     def collect():
-        batch = fixture_batch(fixture, config["app"]["timezone"]) if fixture else fetch(config)
+        if fixture:
+            batch = fixture_batch(fixture, config["app"]["timezone"])
+        elif dry_run:
+            batch = fetch(config, persist=False)
+        else:
+            batch = fetch(config)
         if batch.status != "success":
             raise PartialFetch("数据批次不完整，保留旧快照。")
         batch.reports = [classify(report, config["subscriptions"].get("online_keywords", [])) for report in batch.reports]

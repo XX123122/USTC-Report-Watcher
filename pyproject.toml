@@ -7,7 +7,7 @@ name = "ustc-report-watcher"
 version = "0.1.0"
 description = "Windows local USTC academic report watcher"
 requires-python = ">=3.11"
-dependencies = ["playwright>=1.51,<2", "PyYAML>=6,<7", "tzdata"]
+dependencies = ["playwright>=1.51,<2", "PyYAML>=6,<7", "tzdata", "pystray>=0.19.5,<0.20", "Pillow>=10,<13"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

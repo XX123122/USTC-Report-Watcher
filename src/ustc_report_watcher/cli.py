@@ -19,12 +19,15 @@ def main(argv=None):
     sub.add_parser("init", help="写入默认配置（不覆盖现有文件）")
     login_parser = sub.add_parser("login", help="在独立 Edge 窗口正常登录并加密保存会话")
     login_parser.add_argument("--timeout", type=int, default=900)
+    login_parser.add_argument("--fresh", action="store_true", help="不加载旧 Cookie 和浏览器存储，重新登录；保存前保留原会话文件")
+    login_parser.add_argument("--cdp-endpoint", help="接入当前 Edge 的本机调试端点；auto 自动发现实际端口")
     sub.add_parser("discover", help="从本机调查数据导出脱敏字段结构")
     run = sub.add_parser("run-once", help="立即检查一次")
     run.add_argument("--dry-run", action="store_true", help="只采集分类，不写历史或通知")
     run.add_argument("--fixture", help="离线样例，只写独立 demo 数据库，不发送通知")
     view = sub.add_parser("show", help="打开本地汇总窗口")
     view.add_argument("--demo", action="store_true")
+    view.add_argument("--tray", action="store_true", help="启动后直接隐藏到系统托盘")
     view.add_argument("--uri", help=argparse.SUPPRESS)
     sub.add_parser("test-notification", help="发送一条可点击的原生通知")
     sub.add_parser("install-task", help="安装当前用户登录和周期任务")
@@ -43,8 +46,8 @@ def main(argv=None):
         elif args.command == "login":
             from .auth import login
             from .locking import run_lock
-            with run_lock(config.root / '.auth/login.lock'):
-                count = login(config, args.timeout)
+            with run_lock(config.path('auth_state').with_suffix('.lock')):
+                count = login(config, args.timeout, fresh=args.fresh, cdp_endpoint=args.cdp_endpoint)
             output({"status": "saved", "captured_json_responses": count, "encryption": "Windows DPAPI current user"})
         elif args.command == "discover":
             from .discovery import discover, configure_verified_source
@@ -57,7 +60,7 @@ def main(argv=None):
             return 0 if result["status"] in ("success", "dry_run", "skipped") else 2
         elif args.command == "show":
             from .viewer import show
-            show(config, args.demo, args.uri)
+            show(config, args.demo, args.uri, start_in_tray=args.tray)
         elif args.command == "test-notification":
             from .notifier import Notifier
             result = Notifier(config).send("中科大学术报告 · 通知测试", "点击此通知，打开本地报告列表。检查进程退出后仍可点击。")

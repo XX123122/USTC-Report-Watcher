@@ -4,10 +4,11 @@ import yaml
 
 DEFAULTS = {
     "app": {"timezone": "Asia/Shanghai"},
+    "browser": {"login_mode": "isolated", "cdp_endpoint": "auto"},
     "schedule": {"interval_hours": 6},
     "fetch": {"mode": "auto", "min_interval_seconds": 2, "max_pages": 30,
               "request_timeout_seconds": 20, "total_timeout_seconds": 600,
-              "retries": 2, "source_file": ".auth/source.json"},
+              "retries": 2, "source_file": ".auth/source.json", "auto_recover_session": True},
     "subscriptions": {"include_modalities": ["online", "hybrid"], "title_keywords_any": [],
                       "title_keywords_all": [], "department_keywords": [], "speaker_keywords": [],
                       "exclude_keywords": [], "watch_report_ids": [], "notify_on_update": True,
@@ -31,8 +32,14 @@ class Config:
                 self.data[section].update(values)
         if not 1 <= float(self.data["schedule"]["interval_hours"]) <= 24:
             raise ValueError("检查间隔必须为 1–24 小时。")
+        if self.data['browser']['login_mode'] not in ('isolated', 'existing'):
+            raise ValueError('browser.login_mode 必须为 isolated 或 existing。')
+        if not isinstance(self.data['browser']['cdp_endpoint'], str) or not self.data['browser']['cdp_endpoint']:
+            raise ValueError('browser.cdp_endpoint 必须为 auto 或本机调试端点地址。')
         if self.data["fetch"]["mode"] not in ("auto", "api", "playwright"):
             raise ValueError("fetch.mode 必须为 auto/api/playwright。")
+        if not isinstance(self.data['fetch']['auto_recover_session'], bool):
+            raise ValueError('fetch.auto_recover_session 必须为 true 或 false。')
         for key in ("request_timeout_seconds", "total_timeout_seconds", "max_pages"):
             if float(self.data["fetch"][key]) <= 0:
                 raise ValueError(f"fetch.{key} 必须大于零。")

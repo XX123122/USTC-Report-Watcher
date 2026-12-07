@@ -14,6 +14,7 @@ from .auth import PORTAL
 from .storage import Store
 from .windows import launch_args
 from .models import currently_selectable, upcoming
+from .tray import TrayController
 
 LABELS = {"online": "线上", "hybrid": "混合", "possible_online": "疑似线上", "offline": "线下", "unknown": "待确认"}
 
@@ -46,9 +47,9 @@ def status_stamp(status):
     return status.get('last_success'), latest.get('id') if latest else None
 
 
-def build_window(config, demo=False, uri=None, hidden=False):
+def build_window(config, demo=False, uri=None, hidden=False, start_in_tray=False):
     root = tk.Tk()
-    if hidden:
+    if hidden or start_in_tray:
         root.withdraw()
     root.option_add("*Font", ("Microsoft YaHei UI", 10))
     root.title("USTC Report Watcher · 学术报告")
@@ -198,6 +199,8 @@ def build_window(config, demo=False, uri=None, hidden=False):
         threading.Thread(target=worker, daemon=True).start()
 
     def poll():
+        if not tray.poll():
+            return
         try:
             command, code, payload = results.get_nowait()
             busy["value"] = False
@@ -240,6 +243,10 @@ def build_window(config, demo=False, uri=None, hidden=False):
                ttk.Button(toolbar, text="查看本地最新结果", command=reload)]
     for button in buttons:
         button.pack(side="left", padx=(0, 10))
+    tray = TrayController(root, lambda: start('run-once'),
+                          lambda text: messagebox.showinfo('系统托盘', text))
+    ttk.Button(actions, text="退出程序", command=tray.shutdown).pack(side="right")
+    ttk.Button(actions, text="隐藏到托盘", command=tray.hide).pack(side="right", padx=10)
     ttk.Checkbutton(toolbar, text="线上列表包含历史报告", variable=include_history, command=reload).pack(side="left", padx=10)
     ttk.Button(actions, text="打开原始报告 / 学校入口", command=open_report).pack(side="left")
     tree.bind("<<TreeviewSelect>>", choose)
@@ -247,8 +254,10 @@ def build_window(config, demo=False, uri=None, hidden=False):
     tree.bind("<Double-1>", lambda event: open_report())
     reload()
     poll()
+    if start_in_tray:
+        root.after(0, tray.hide)
     return root
 
 
-def show(config, demo=False, uri=None):
-    build_window(config, demo, uri).mainloop()
+def show(config, demo=False, uri=None, start_in_tray=False):
+    build_window(config, demo, uri, start_in_tray=start_in_tray).mainloop()
